@@ -1,0 +1,49 @@
+# Tasks: Pure-Bash Ghostty Solitaire
+
+Requirement IDs refer to `requirements.md`. Every task ends with its tests in `--test` and a clean `shellcheck -s bash solitaire.sh`.
+
+- [x] 1. Scaffold (C1, C2, R6, R8)
+  - [x] 1.1 `solitaire.sh` with shebang, Bash 5 version check, option parsing (`--seed`, `--mode`, `--draw`, `--test`)
+  - [x] 1.2 EXIT trap and WINCH trap
+  - [x] 1.3 `--test` harness (`assert_eq`, counters, exit code)
+  - [x] 1.4 `SPEC.md` and `docs/AGENT_PROMPT.md` from the plan
+  - [x] 1.5 CI: shellcheck and `./solitaire.sh --test`
+- [x] 2. Integer deck (R1.1)
+  - [x] 2.1 `make_deck`, suit/rank/colour helpers
+  - [x] 2.2 Tests: 52 unique ids, decode correctness
+- [x] 3. Seeded shuffle (R1.2, R1.3)
+  - [x] 3.1 Fisher-Yates with `RANDOM=$seed`
+  - [x] 3.2 Default seed generation and display
+  - [x] 3.3 Tests: same seed gives same deck, different seeds differ
+- [x] 4. Deal (R2.1, R3.1)
+  - [x] 4.1 `deal_canfield` (13/4/1/34)
+  - [x] 4.2 `deal_klondike` (28/24), face-up tracking
+  - [x] 4.3 Tests for pile sizes and card conservation
+- [x] 5. Checkpoint: deck, shuffle, and deal tests pass
+- [x] 6. Rules (R2, R3)
+  - [x] 6.1 Colour and rank checks, wrap helper `(rank - base + 13) % 13`
+  - [x] 6.2 Foundation placement (Canfield base, Klondike Ace)
+  - [x] 6.3 Tableau placement and King-only empty column (Klondike)
+  - [x] 6.4 Reserve auto-fill (Canfield)
+  - [x] 6.5 Stock draw and recycle (3-draw, 1/3-draw)
+  - [x] 6.6 `do_move` dispatcher with illegal-move result
+  - [x] 6.7 Win detection (R5.4)
+  - [x] 6.8 Rule tests including wrap edge cases (K to A)
+- [ ] 7. Renderer (R4)
+  - [ ] 7.1 Terminal size query via `\e[6n` and size guard
+  - [ ] 7.2 `render_card` with 256-colour suits and face-down glyph
+  - [ ] 7.3 Frame buffer via `printf -v`, single flush, `\e[1;1H`, `\e[K`
+  - [ ] 7.4 Layouts for both modes, status line (seed, moves, mode, message)
+  - [ ] 7.5 Manual check in Ghostty for contrast and flicker
+- [ ] 8. Input and undo (R5)
+  - [ ] 8.1 Key map and `read -rsn2` loop
+  - [ ] 8.2 Ring buffer: `serialize_state`, `push_undo`, `pop_undo`, `restore_state`
+  - [ ] 8.3 Illegal-move messages, new game, quit
+  - [ ] 8.4 Tests: undo restores state, buffer wraps past 32
+- [ ] 9. Zero-fork enforcement (C2, R7.3)
+  - [ ] 9.1 Self-scan test for forbidden commands and `$(`
+  - [ ] 9.2 Fix any violations found
+- [ ] 10. Checkpoint: `--test`, shellcheck, and a `--seed` dry-run all pass
+- [ ] 11. Docs (R8)
+  - [ ] 11.1 README: requirements, usage, key map, modes
+  - [ ] 11.2 Final manual play-through of both modes in Ghostty

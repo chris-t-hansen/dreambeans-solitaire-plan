@@ -1,0 +1,1 @@
+Read SPEC.md and implement `solitaire.sh` in pure Bash 5+ with zero external commands or `$()` subshells inside loops. Build the deck, seeded Fisher-Yates shuffle, Canfield/Klondike state, buffered ANSI renderer, and ring-buffer undo incrementally. Add a `--test` mode that verifies deterministic `--seed` deals and run `shellcheck -s bash solitaire.sh` before finishing.
