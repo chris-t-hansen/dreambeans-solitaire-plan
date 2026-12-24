@@ -2,24 +2,24 @@
 
 Requirement IDs refer to `requirements.md`. Every task ends with its tests in `--test` and a clean `shellcheck -s bash solitaire.sh`.
 
-- [ ] 1. Scaffold (C1, C2, R6, R8)
-  - [ ] 1.1 `solitaire.sh` with shebang, Bash 5 version check, option parsing (`--seed`, `--mode`, `--draw`, `--test`)
-  - [ ] 1.2 EXIT trap and WINCH trap
-  - [ ] 1.3 `--test` harness (`assert_eq`, counters, exit code)
-  - [ ] 1.4 `SPEC.md` and `docs/AGENT_PROMPT.md` from the plan
-  - [ ] 1.5 CI: shellcheck and `./solitaire.sh --test`
-- [ ] 2. Integer deck (R1.1)
-  - [ ] 2.1 `make_deck`, suit/rank/colour helpers
-  - [ ] 2.2 Tests: 52 unique ids, decode correctness
-- [ ] 3. Seeded shuffle (R1.2, R1.3)
-  - [ ] 3.1 Fisher-Yates with `RANDOM=$seed`
-  - [ ] 3.2 Default seed generation and display
-  - [ ] 3.3 Tests: same seed gives same deck, different seeds differ
-- [ ] 4. Deal (R2.1, R3.1)
-  - [ ] 4.1 `deal_canfield` (13/4/1/34)
-  - [ ] 4.2 `deal_klondike` (28/24), face-up tracking
-  - [ ] 4.3 Tests for pile sizes and card conservation
-- [ ] 5. Checkpoint: deck, shuffle, and deal tests pass
+- [x] 1. Scaffold (C1, C2, R6, R8)
+  - [x] 1.1 `solitaire.sh` with shebang, Bash 5 version check, option parsing (`--seed`, `--mode`, `--draw`, `--test`)
+  - [x] 1.2 EXIT trap and WINCH trap
+  - [x] 1.3 `--test` harness (`assert_eq`, counters, exit code)
+  - [x] 1.4 `SPEC.md` and `docs/AGENT_PROMPT.md` from the plan
+  - [x] 1.5 CI: shellcheck and `./solitaire.sh --test`
+- [x] 2. Integer deck (R1.1)
+  - [x] 2.1 `make_deck`, suit/rank/colour helpers
+  - [x] 2.2 Tests: 52 unique ids, decode correctness
+- [x] 3. Seeded shuffle (R1.2, R1.3)
+  - [x] 3.1 Fisher-Yates with `RANDOM=$seed`
+  - [x] 3.2 Default seed generation and display
+  - [x] 3.3 Tests: same seed gives same deck, different seeds differ
+- [x] 4. Deal (R2.1, R3.1)
+  - [x] 4.1 `deal_canfield` (13/4/1/34)
+  - [x] 4.2 `deal_klondike` (28/24), face-up tracking
+  - [x] 4.3 Tests for pile sizes and card conservation
+- [x] 5. Checkpoint: deck, shuffle, and deal tests pass
 - [ ] 6. Rules (R2, R3)
   - [ ] 6.1 Colour and rank checks, wrap helper `(rank - base + 13) % 13`
   - [ ] 6.2 Foundation placement (Canfield base, Klondike Ace)

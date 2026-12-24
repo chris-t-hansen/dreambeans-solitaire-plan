@@ -1,0 +1,15 @@
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bash version
+        run: bash --version
+      - name: ShellCheck
+        run: shellcheck -s bash solitaire.sh
+      - name: Tests
+        run: ./solitaire.sh --test

@@ -56,6 +56,4 @@ Source: Dreambeans plan "Pure-Bash Ghostty Solitaire Implementation Guide" (past
 Other variants, mouse input, persistence, non-Ghostty terminals (may work, not targeted), animation.
 
 ## Open questions
-1. Is the default mode Klondike or Canfield? Assumed: `--mode canfield|klondike`, default Canfield (listed first).
-2. Foundation count and tableau wrap rules for Canfield are standard Canfield; confirm.
-3. Terminal size detection without external commands: see design.
+None outstanding. Decisions confirmed by the user: default mode is Klondike (`--mode klondike|canfield`), the key map in `design.md`, the `\e[6n` terminal-size approach, same-shell seed reproducibility, and the `--test` self-scan.

@@ -34,11 +34,13 @@ Card helpers set globals: `card_suit=$((id / 13))`, `card_rank=$((id % 13))`, `c
 
 ### Deal
 - `deal_canfield`: reserve 13, tableau 4 (one each), 1 card to foundation (sets `found_base`), stock 34.
-- `deal_klondike`: columns of 1..7, 24 to stock.
+- `deal_klondike`: dealt row by row into columns of 1..7, top card face up (`faceup_from[c]=c`), 24 to stock.
+- Columns live in `tab0..tab6`; helpers use `local -n col=tab$c` and `unset -n col` after each use (re-declaring a live nameref would assign through it).
+- `main` defaults to `mode=klondike`, `draw_n=1`. Canfield forces `draw_n=3`.
 
 ### Rules
 - `can_tab_place card target_top`: opposite colour and `rank == (target_rank - 1 + 13) % 13` (Canfield wraps; Klondike uses no wrap and King-only empty).
-- `can_found_place card suit`: `(rank - found_base + 13) % 13 == found[suit]`, with suit-pile mapping fixed on first placement in Canfield. Klondike uses `found_base=0`.
+- `can_found_place card suit`: `(rank - found_base + 13) % 13 == found[suit]`, where `found[suit]` counts cards in that suit's pile. In Canfield the dealt base card goes to its own suit's pile (`found[suit]=1`) and the other three suits start at the same base rank. Klondike uses `found_base=0`.
 - `autofill_columns` (Canfield): after every move, empty columns pull from reserve, if it is non-empty.
 - `draw_stock`: moves `draw_n` cards (3 Canfield, 1 or 3 Klondike) to waste; recycles waste when stock is empty.
 - `do_move src dst` dispatches on key pair, validates, mutates, increments `moves`, returns non-zero on illegal.
