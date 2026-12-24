@@ -87,3 +87,12 @@ Follows the plan's six steps: deck, shuffle, deal, render, input and undo, hando
 - Canfield wrap: a card builds on a target when `(target_rank - rank + 13) % 13 == 1` and colours differ, so a King can go on an Ace.
 - Canfield empty columns accept a player-chosen card only when the reserve is empty. Autofill runs after every successful move.
 - Draw and recycle count as moves. Recycling reverses the waste into the stock.
+
+## Renderer implementation notes (task 7)
+- Layout: 6-column slots. Row 1 title, row 2 top piles (slot 0 stock, 1 waste, 2 reserve in Canfield, 3-6 foundations in suit order S H D C), row 3 labels with counts (`s:24`), row 5 column numbers, then tableau rows, last row is the message line (`move_msg`).
+- Every frame is exactly `term_rows` lines, starts with `\e[1;1H`, ends with `\e[J`, and has no trailing newline, so the screen never scrolls and stale content is cleared.
+- Columns longer than the available rows show only their newest cards.
+- Cards use one line each. Face-down cards render as `░░░` (colour 244), empty slots as `[ ]` (colour 240).
+- Cell width comes from the ASCII rank label plus one for the suit, not from `${#string}`, so the layout does not depend on the locale.
+- Minimum terminal is 44x24. Below that, `build_small_frame` shows a "Terminal too small" message.
+- `main` currently draws one frame and exits. The input loop is task 8.

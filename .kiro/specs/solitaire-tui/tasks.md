@@ -30,10 +30,10 @@ Requirement IDs refer to `requirements.md`. Every task ends with its tests in `-
   - [x] 6.7 Win detection (R5.4)
   - [x] 6.8 Rule tests including wrap edge cases (K to A)
 - [ ] 7. Renderer (R4)
-  - [ ] 7.1 Terminal size query via `\e[6n` and size guard
-  - [ ] 7.2 `render_card` with 256-colour suits and face-down glyph
-  - [ ] 7.3 Frame buffer via `printf -v`, single flush, `\e[1;1H`, `\e[K`
-  - [ ] 7.4 Layouts for both modes, status line (seed, moves, mode, message)
+  - [x] 7.1 Terminal size query via `\e[6n` and size guard
+  - [x] 7.2 `render_card` with 256-colour suits and face-down glyph
+  - [x] 7.3 Frame buffer via `printf -v`, single flush, `\e[1;1H`, `\e[K`
+  - [x] 7.4 Layouts for both modes, status line (seed, moves, mode, message)
   - [ ] 7.5 Manual check in Ghostty for contrast and flicker
 - [ ] 8. Input and undo (R5)
   - [ ] 8.1 Key map and `read -rsn2` loop
