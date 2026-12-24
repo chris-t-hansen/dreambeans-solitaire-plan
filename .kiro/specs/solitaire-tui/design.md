@@ -80,3 +80,10 @@ Follows the plan's six steps: deck, shuffle, deal, render, input and undo, hando
 | Size detection | `\e[6n` reply parsed with `read` | Pure Bash, works without external commands |
 | Undo storage | Serialized strings in ring buffer | Simple, bounded to 32 snapshots |
 | Return values | Globals / namerefs | `$()` forks are forbidden |
+
+## Rules implementation notes (task 6)
+- `do_move SRC [DST]` returns 0 on success; on an illegal move it returns 1, sets `move_msg`, and changes nothing. Sources: `r`, `w`, `1`-`7`, or `s` alone (draw). Destinations: `f` or `1`-`7`. `f` is destination-only; the pile is chosen by the card's suit.
+- Column to column: the movable run is the longest trailing face-up sequence that is properly built. The move takes the longest part of that run that fits the destination. At most one card of a run fits a given target, so this is unambiguous, except for an empty Canfield column, where the whole run moves.
+- Canfield wrap: a card builds on a target when `(target_rank - rank + 13) % 13 == 1` and colours differ, so a King can go on an Ace.
+- Canfield empty columns accept a player-chosen card only when the reserve is empty. Autofill runs after every successful move.
+- Draw and recycle count as moves. Recycling reverses the waste into the stock.

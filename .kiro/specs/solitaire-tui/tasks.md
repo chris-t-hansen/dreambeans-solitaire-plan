@@ -20,15 +20,15 @@ Requirement IDs refer to `requirements.md`. Every task ends with its tests in `-
   - [x] 4.2 `deal_klondike` (28/24), face-up tracking
   - [x] 4.3 Tests for pile sizes and card conservation
 - [x] 5. Checkpoint: deck, shuffle, and deal tests pass
-- [ ] 6. Rules (R2, R3)
-  - [ ] 6.1 Colour and rank checks, wrap helper `(rank - base + 13) % 13`
-  - [ ] 6.2 Foundation placement (Canfield base, Klondike Ace)
-  - [ ] 6.3 Tableau placement and King-only empty column (Klondike)
-  - [ ] 6.4 Reserve auto-fill (Canfield)
-  - [ ] 6.5 Stock draw and recycle (3-draw, 1/3-draw)
-  - [ ] 6.6 `do_move` dispatcher with illegal-move result
-  - [ ] 6.7 Win detection (R5.4)
-  - [ ] 6.8 Rule tests including wrap edge cases (K to A)
+- [x] 6. Rules (R2, R3)
+  - [x] 6.1 Colour and rank checks, wrap helper `(rank - base + 13) % 13`
+  - [x] 6.2 Foundation placement (Canfield base, Klondike Ace)
+  - [x] 6.3 Tableau placement and King-only empty column (Klondike)
+  - [x] 6.4 Reserve auto-fill (Canfield)
+  - [x] 6.5 Stock draw and recycle (3-draw, 1/3-draw)
+  - [x] 6.6 `do_move` dispatcher with illegal-move result
+  - [x] 6.7 Win detection (R5.4)
+  - [x] 6.8 Rule tests including wrap edge cases (K to A)
 - [ ] 7. Renderer (R4)
   - [ ] 7.1 Terminal size query via `\e[6n` and size guard
   - [ ] 7.2 `render_card` with 256-colour suits and face-down glyph

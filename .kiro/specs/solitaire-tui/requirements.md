@@ -18,7 +18,7 @@ Source: Dreambeans plan "Pure-Bash Ghostty Solitaire Implementation Guide" (past
 ### R2. Canfield mode
 - 2.1 Deal: 13 cards to reserve, 4 to tableau (one per column), 1 to the foundation as base rank, 34 to stock.
 - 2.2 Foundations build upward in suit from the base rank, wrapping King to Ace: next rank is valid when `(rank - base + 13) % 13` equals the foundation's current count.
-- 2.3 Tableau builds downward, alternating colour (red `♥ ♦`, black `♠ ♣`), also wrapping Ace over King.
+- 2.3 Tableau builds downward, alternating colour (red `♥ ♦`, black `♠ ♣`), with wrap-around: a King may be placed on an Ace.
 - 2.4 An empty tableau column auto-fills from the reserve. The player chooses a card only after the reserve is empty.
 - 2.5 Stock draws 3 cards to waste. Recycling the waste is allowed when the stock is empty.
 
@@ -53,6 +53,7 @@ Source: Dreambeans plan "Pure-Bash Ghostty Solitaire Implementation Guide" (past
 - 8.2 The coding-agent prompt from the plan is stored in `docs/AGENT_PROMPT.md`.
 
 ## Out of scope
+Moving cards back from a foundation to the tableau (the key map has no foundation source).
 Other variants, mouse input, persistence, non-Ghostty terminals (may work, not targeted), animation.
 
 ## Open questions

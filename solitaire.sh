@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Pure-Bash Ghostty Solitaire (Klondike and Canfield).
 # Bash 5+ only. No external commands or $(...) subshells in game code.
-# Status: deck, seeded shuffle, and deal are implemented. Rules, rendering,
+# Status: deck, shuffle, deal, and move rules are implemented. Rendering
 # and input are still to come (see .kiro/specs/solitaire-tui/tasks.md).
 # SC2034: globals are consumed by modules added in later tasks.
 # SC2178: columns are arrays accessed through namerefs (local -n col=tabN).
@@ -136,6 +136,205 @@ new_game() {
   else
     deal_klondike
   fi
+}
+
+# ---------------------------------------------------------------------------
+# Rules
+# Keys: r reserve, w waste, s stock, f foundation, 1-7 tableau columns.
+# do_move SRC [DST]: "s" alone draws; otherwise SRC is r, w, or a column
+# and DST is f or a column. Returns 0 on success, 1 on an illegal move
+# (state unchanged, reason in $move_msg).
+# ---------------------------------------------------------------------------
+move_msg=''
+
+# 0 if card $2 may be placed directly on card $1 in a tableau column.
+# Needs opposite colours and rank one lower (Canfield wraps Ace under King).
+builds_on() {
+  local top_rank top_red
+  decode_card "$1"
+  top_rank=$card_rank
+  top_red=$card_red
+  decode_card "$2"
+  ((card_red != top_red)) || return 1
+  if [[ $mode == canfield ]]; then
+    ((((top_rank - card_rank + 13) % 13) == 1))
+  else
+    ((top_rank == card_rank + 1))
+  fi
+}
+
+# 0 if card $1 may start on tableau column index $2.
+tab_place_ok() {
+  local -n tp_col=tab$2
+  if ((${#tp_col[@]} == 0)); then
+    if [[ $mode == canfield ]]; then
+      # Empty columns refill from the reserve, so the player may only
+      # choose a card once the reserve is empty.
+      ((${#reserve[@]} == 0))
+    else
+      decode_card "$1"
+      ((card_rank == 12))
+    fi
+  else
+    builds_on "${tp_col[-1]}" "$1"
+  fi
+}
+
+# 0 if card $1 is the next card its suit's foundation needs.
+found_ok() {
+  decode_card "$1"
+  ((found[card_suit] < 13 && card_rank == (found_base + found[card_suit]) % 13))
+}
+
+# Klondike: turn up the new top card of column $1. Empty columns reset to 0.
+fix_faceup() {
+  [[ $mode == klondike ]] || return 0
+  local -n fu_col=tab$1
+  local n=${#fu_col[@]}
+  if ((n == 0)); then
+    faceup_from[$1]=0
+  elif ((faceup_from[$1] >= n)); then
+    faceup_from[$1]=$((n - 1))
+  fi
+}
+
+# Canfield: empty columns pull the top reserve card (mandatory).
+autofill_columns() {
+  [[ $mode == canfield ]] || return 0
+  local c
+  for ((c = 0; c < num_tab; c++)); do
+    local -n af_col=tab$c
+    if ((${#af_col[@]} == 0 && ${#reserve[@]} > 0)); then
+      af_col+=("${reserve[-1]}")
+      unset 'reserve[-1]'
+    fi
+    unset -n af_col
+  done
+}
+
+finish_move() {
+  autofill_columns
+  ((moves++))
+  return 0
+}
+
+illegal() {
+  move_msg=$1
+  return 1
+}
+
+# Parse a column key ("1".."7") into $col_idx. Returns 1 if not a valid column.
+col_idx=0
+parse_col() {
+  [[ $1 =~ ^[1-7]$ ]] || return 1
+  col_idx=$(($1 - 1))
+  ((col_idx < num_tab))
+}
+
+draw_stock() {
+  local k i
+  if ((${#stock[@]} == 0)); then
+    ((${#waste[@]} > 0)) || illegal 'stock and waste are empty' || return 1
+    for ((i = ${#waste[@]} - 1; i >= 0; i--)); do
+      stock+=("${waste[i]}")
+    done
+    waste=()
+  else
+    for ((k = 0; k < draw_n && ${#stock[@]} > 0; k++)); do
+      waste+=("${stock[-1]}")
+      unset 'stock[-1]'
+    done
+  fi
+  finish_move
+}
+
+# Move the top card of reserve (r) or waste (w) to foundation or a column.
+move_single() {
+  local kind=$1 dst=$2 id
+  if [[ $kind == r ]]; then
+    ((${#reserve[@]} > 0)) || illegal 'reserve is empty' || return 1
+    id=${reserve[-1]}
+  else
+    ((${#waste[@]} > 0)) || illegal 'waste is empty' || return 1
+    id=${waste[-1]}
+  fi
+  if [[ $dst == f ]]; then
+    found_ok "$id" || illegal 'foundation needs a different card' || return 1
+    decode_card "$id"
+    ((found[card_suit]++))
+  elif parse_col "$dst"; then
+    tab_place_ok "$id" "$col_idx" || illegal 'that card does not fit there' || return 1
+    local -n ms_dst=tab$col_idx
+    ms_dst+=("$id")
+    fix_faceup "$col_idx"
+  else
+    illegal 'invalid destination' || return 1
+  fi
+  if [[ $kind == r ]]; then
+    unset 'reserve[-1]'
+  else
+    unset 'waste[-1]'
+  fi
+  finish_move
+}
+
+# Move the top card, or the longest legal run, from column index $1.
+move_column() {
+  local c=$1 dst=$2 n k run_start
+  local -n mc_src=tab$c
+  n=${#mc_src[@]}
+  ((n > 0)) || illegal 'that column is empty' || return 1
+  if [[ $dst == f ]]; then
+    found_ok "${mc_src[n - 1]}" || illegal 'foundation needs a different card' || return 1
+    decode_card "${mc_src[n - 1]}"
+    ((found[card_suit]++))
+    unset "mc_src[n - 1]"
+    fix_faceup "$c"
+    finish_move
+    return
+  fi
+  parse_col "$dst" || illegal 'invalid destination' || return 1
+  local d=$col_idx
+  ((d != c)) || illegal 'source and destination are the same' || return 1
+  # Find where the movable run (face-up, properly built) starts.
+  run_start=$((n - 1))
+  while ((run_start > faceup_from[c])) &&
+    builds_on "${mc_src[run_start - 1]}" "${mc_src[run_start]}"; do
+    ((run_start--))
+  done
+  for ((k = run_start; k < n; k++)); do
+    if tab_place_ok "${mc_src[k]}" "$d"; then
+      local -n mc_dst=tab$d
+      mc_dst+=("${mc_src[@]:k}")
+      mc_src=("${mc_src[@]:0:k}")
+      fix_faceup "$c"
+      finish_move
+      return
+    fi
+  done
+  illegal 'that move is not allowed'
+}
+
+do_move() {
+  local src=$1 dst=${2:-}
+  move_msg=''
+  case $src in
+    s)
+      [[ -z $dst ]] || illegal 'the stock can only be drawn from' || return 1
+      draw_stock ;;
+    r | w)
+      [[ -n $dst ]] || illegal 'choose a destination' || return 1
+      move_single "$src" "$dst" ;;
+    [1-7])
+      [[ -n $dst ]] || illegal 'choose a destination' || return 1
+      parse_col "$src" || illegal 'no such column' || return 1
+      move_column "$col_idx" "$dst" ;;
+    *) illegal 'invalid source' ;;
+  esac
+}
+
+is_won() {
+  ((found[0] == 13 && found[1] == 13 && found[2] == 13 && found[3] == 13))
 }
 
 # ---------------------------------------------------------------------------
@@ -287,12 +486,277 @@ test_deal_repeatable() {
   assert_eq 'canfield deal repeatable' "$a" "$b"
 }
 
+# Test helpers: build exact positions. Card id = suit*13 + rank (A=0, K=12).
+# Suits: S=0 H=1 D=2 C=3.
+S=0 H=1 D=2 C=3
+cid() { card_id=$((${1} * 13 + ${2} - 1)); } # cid SUIT RANK(1..13)
+card_id=0
+
+fresh() { # fresh MODE
+  mode=$1
+  seed=1
+  if [[ $mode == canfield ]]; then num_tab=4 draw_n=3; else num_tab=7 draw_n=1; fi
+  reset_state
+}
+
+set_col() { # set_col IDX cards...
+  local -n sc_col=tab$1
+  shift
+  sc_col=("$@")
+}
+
+snapshot() {
+  printf -v snap '%s|' "${stock[*]}" "${waste[*]}" "${reserve[*]}" "${found[*]}" \
+    "${tab0[*]}" "${tab1[*]}" "${tab2[*]}" "${tab3[*]}" "${tab4[*]}" "${tab5[*]}" "${tab6[*]}" "$moves"
+}
+snap=''
+
+assert_illegal() { # assert_illegal NAME SRC DST
+  local before after rc
+  snapshot; before=$snap
+  do_move "$2" "${3:-}"; rc=$?
+  snapshot; after=$snap
+  assert_eq "$1: rejected" 1 "$rc"
+  assert_eq "$1: state unchanged" "$before" "$after"
+  if [[ -n $move_msg ]]; then
+    assert_eq "$1: message set" set set
+  else
+    assert_eq "$1: message set" set empty
+  fi
+}
+
+test_klondike_tableau() {
+  local a b
+  fresh klondike
+  cid $H 7; a=$card_id; cid $S 6; b=$card_id
+  set_col 0 "$b"; set_col 1 "$a"; faceup_from=(0 0 0 0 0 0 0)
+  do_move 1 2; assert_eq '6S onto 7H ok' 0 $?
+  assert_eq '7H column now 2 cards' 2 "${#tab1[@]}"
+  assert_eq 'source column empty' 0 "${#tab0[@]}"
+  assert_eq 'move counted' 1 "$moves"
+
+  fresh klondike
+  cid $H 7; a=$card_id; cid $H 6; b=$card_id
+  set_col 0 "$b"; set_col 1 "$a"; faceup_from=(0 0 0 0 0 0 0)
+  assert_illegal 'same colour' 1 2
+  cid $S 5; b=$card_id
+  set_col 0 "$b"
+  assert_illegal 'wrong rank' 1 2
+  assert_illegal 'same column' 1 1
+  assert_illegal 'empty source column' 3 1
+  assert_illegal 'column beyond num_tab' 1 9
+  assert_illegal 'no ace wrap in klondike' 3 1
+}
+
+test_klondike_empty_column() {
+  local k q
+  fresh klondike
+  cid $S 13; k=$card_id; cid $H 12; q=$card_id
+  set_col 0 "$k"; set_col 1 "$q"; faceup_from=(0 0 0 0 0 0 0)
+  do_move 1 3; assert_eq 'king to empty column' 0 $?
+  assert_eq 'king landed' 1 "${#tab2[@]}"
+  assert_illegal 'queen to empty column' 2 4
+}
+
+test_klondike_runs_and_flip() {
+  local x a b c t
+  fresh klondike
+  cid $C 2; x=$card_id
+  cid $H 7; a=$card_id; cid $S 6; b=$card_id; cid $H 5; c=$card_id
+  cid $S 8; t=$card_id
+  set_col 0 "$x" "$a" "$b" "$c"; set_col 1 "$t"
+  faceup_from=(1 0 0 0 0 0 0)
+  do_move 1 2; assert_eq 'run of 3 moves' 0 $?
+  assert_eq 'target has 4 cards' 4 "${#tab1[@]}"
+  assert_eq 'source has 1 card' 1 "${#tab0[@]}"
+  assert_eq 'exposed card turned face up' 0 "${faceup_from[0]}"
+
+  # Face-down card must not move even if it would fit.
+  fresh klondike
+  cid $H 7; a=$card_id; cid $S 6; b=$card_id; cid $S 13; c=$card_id
+  set_col 0 "$b" "$c"; set_col 1 "$a"
+  faceup_from=(1 0 0 0 0 0 0)
+  assert_illegal 'face-down card is not movable' 1 2
+
+  # A broken run only moves from the break.
+  fresh klondike
+  cid $H 7; a=$card_id; cid $D 6; b=$card_id; cid $H 5; c=$card_id
+  cid $S 8; t=$card_id
+  set_col 0 "$a" "$b" "$c"; set_col 1 "$t"
+  faceup_from=(0 0 0 0 0 0 0)
+  assert_illegal 'run with same-colour break' 1 2
+}
+
+test_foundation_klondike() {
+  local ah two sp
+  fresh klondike
+  cid $H 1; ah=$card_id; cid $H 2; two=$card_id; cid $S 1; sp=$card_id
+  set_col 0 "$ah"; set_col 1 "$two"; faceup_from=(0 0 0 0 0 0 0)
+  assert_illegal 'two before ace' 2 f
+  do_move 1 f; assert_eq 'ace to foundation' 0 $?
+  assert_eq 'heart pile count' 1 "${found[1]}"
+  do_move 2 f; assert_eq 'two follows ace' 0 $?
+  assert_eq 'heart pile count 2' 2 "${found[1]}"
+  waste=("$sp")
+  do_move w f; assert_eq 'waste ace to foundation' 0 $?
+  assert_eq 'spade pile' 1 "${found[0]}"
+  assert_eq 'waste emptied' 0 "${#waste[@]}"
+  assert_illegal 'empty waste' w f
+}
+
+test_klondike_flip_on_foundation() {
+  local x ah
+  fresh klondike
+  cid $C 9; x=$card_id; cid $H 1; ah=$card_id
+  set_col 0 "$x" "$ah"; faceup_from=(1 0 0 0 0 0 0)
+  do_move 1 f
+  assert_eq 'foundation move flips next card' 0 "${faceup_from[0]}"
+  assert_eq 'column has one card' 1 "${#tab0[@]}"
+}
+
+test_waste_to_tableau() {
+  local a b
+  fresh klondike
+  cid $H 7; a=$card_id; cid $C 6; b=$card_id
+  set_col 0 "$a"; faceup_from=(0 0 0 0 0 0 0); waste=("$b")
+  do_move w 1; assert_eq 'waste to tableau' 0 $?
+  assert_eq 'waste emptied' 0 "${#waste[@]}"
+  assert_eq 'card placed' 2 "${#tab0[@]}"
+  assert_illegal 'reserve key in klondike' r 1
+}
+
+test_draw() {
+  fresh klondike
+  stock=(1 2 3 4 5)
+  do_move s; assert_eq 'draw 1 ok' 0 $?
+  assert_eq 'draw 1 waste top' 5 "${waste[-1]}"
+  assert_eq 'draw 1 stock size' 4 "${#stock[@]}"
+  draw_n=3
+  do_move s
+  assert_eq 'draw 3 waste size' 4 "${#waste[@]}"
+  assert_eq 'draw 3 waste top' 2 "${waste[-1]}"
+  assert_eq 'draw 3 stock left' 1 "${#stock[@]}"
+  do_move s
+  assert_eq 'short draw takes remainder' 5 "${#waste[@]}"
+  assert_eq 'stock now empty' 0 "${#stock[@]}"
+  do_move s; assert_eq 'recycle ok' 0 $?
+  assert_eq 'recycle fills stock' 5 "${#stock[@]}"
+  assert_eq 'recycle empties waste' 0 "${#waste[@]}"
+  assert_eq 'recycle keeps draw order (top)' 5 "${stock[-1]}"
+  stock=(); waste=()
+  assert_illegal 'nothing to draw' s
+  assert_illegal 'stock with destination' s 1
+}
+
+test_canfield_tableau() {
+  local k a q h
+  fresh canfield
+  cid $S 1; a=$card_id; cid $H 13; k=$card_id
+  set_col 0 "$a"; set_col 1 "$k"
+  do_move 2 1; assert_eq 'king onto ace (wrap)' 0 $?
+  assert_eq 'ace column has 2' 2 "${#tab0[@]}"
+
+  fresh canfield
+  cid $S 1; a=$card_id; cid $S 13; k=$card_id
+  set_col 0 "$a"; set_col 1 "$k"
+  assert_illegal 'same-colour king on ace' 2 1
+  cid $S 7; q=$card_id; cid $H 6; h=$card_id
+  set_col 2 "$q"; set_col 3 "$h"
+  do_move 4 3; assert_eq 'normal build in canfield' 0 $?
+  assert_illegal 'ace key beyond canfield columns' 5 1
+}
+
+test_canfield_foundation_wrap() {
+  local c6 c7 c5
+  fresh canfield
+  found_base=5
+  cid $D 6; c6=$card_id; cid $D 7; c7=$card_id; cid $D 5; c5=$card_id
+  set_col 0 "$c7"; set_col 1 "$c6"; set_col 2 "$c5"
+  reserve=(99)
+  assert_illegal 'needs base rank first' 1 f
+  do_move 2 f; assert_eq 'base rank card accepted' 0 $?
+  do_move 1 f; assert_eq 'next rank accepted' 0 $?
+  assert_eq 'diamond pile' 2 "${found[2]}"
+  # Wrap: base 2 (rank 1), pile of 12 needs an Ace next.
+  fresh canfield
+  found_base=1
+  found[0]=12
+  cid $S 1; a=$card_id
+  set_col 0 "$a"; reserve=(99)
+  do_move 1 f; assert_eq 'ace follows king in wrap' 0 $?
+  assert_eq 'pile complete' 13 "${found[0]}"
+}
+
+test_canfield_autofill() {
+  local ah r1 r2 x
+  fresh canfield
+  cid $H 1; ah=$card_id; cid $C 9; r1=$card_id; cid $D 4; r2=$card_id
+  cid $S 10; x=$card_id
+  set_col 0 "$ah"; set_col 1 "$x"; set_col 2 "$x"; set_col 3 "$x"
+  reserve=("$r1" "$r2")
+  do_move 1 f; assert_eq 'ace to foundation' 0 $?
+  assert_eq 'empty column auto-filled' 1 "${#tab0[@]}"
+  assert_eq 'filled with top reserve card' "$r2" "${tab0[0]}"
+  assert_eq 'reserve shrank' 1 "${#reserve[@]}"
+  # Empty column cannot be chosen while reserve has cards.
+  set_col 3
+  reserve=("$r1")
+  assert_illegal 'empty column with reserve' 2 4
+  # Reserve to tableau.
+  fresh canfield
+  cid $S 10; x=$card_id; cid $H 9; r1=$card_id
+  set_col 0 "$x"; set_col 1 "$ah"; set_col 2 "$ah"; set_col 3 "$ah"
+  reserve=("$r1")
+  do_move r 1; assert_eq 'reserve to tableau' 0 $?
+  assert_eq 'reserve emptied' 0 "${#reserve[@]}"
+  assert_illegal 'reserve now empty' r 1
+  # Once the reserve is empty, any card may go to an empty column.
+  fresh canfield
+  cid $S 10; x=$card_id
+  set_col 0 "$x"; set_col 1; set_col 2 "$x"; set_col 3 "$x"
+  reserve=()
+  do_move 3 2; assert_eq 'any card to empty column, empty reserve' 0 $?
+  assert_eq 'moved' 1 "${#tab1[@]}"
+}
+
+test_canfield_waste() {
+  local a
+  fresh canfield
+  stock=(1 2 3 4)
+  do_move s
+  assert_eq 'canfield draws 3' 3 "${#waste[@]}"
+  cid $H 1; a=$card_id
+  waste=("$a")
+  do_move w f; assert_eq 'waste to foundation at base rank' 0 $?
+  assert_eq 'heart pile' 1 "${found[1]}"
+}
+
+test_win() {
+  fresh klondike
+  found=(13 13 13 12)
+  is_won; assert_eq 'not won with 51' 1 $?
+  found=(13 13 13 13)
+  is_won; assert_eq 'won with 52' 0 $?
+}
+
 run_all_tests() {
   test_deck
   test_shuffle
   test_deal_canfield
   test_deal_klondike
   test_deal_repeatable
+  test_klondike_tableau
+  test_klondike_empty_column
+  test_klondike_runs_and_flip
+  test_foundation_klondike
+  test_klondike_flip_on_foundation
+  test_waste_to_tableau
+  test_draw
+  test_canfield_tableau
+  test_canfield_foundation_wrap
+  test_canfield_autofill
+  test_canfield_waste
+  test_win
   printf '%d passed, %d failed\n' "$t_pass" "$t_fail"
   ((t_fail == 0))
 }
