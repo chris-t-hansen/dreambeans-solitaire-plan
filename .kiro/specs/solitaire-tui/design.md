@@ -1,82 +1,80 @@
-# Design: Solitaire TUI
+# Design: Pure-Bash Ghostty Solitaire
 
-Based on `requirements.md` (assumed; see note there).
+Implements `requirements.md`. One script, `solitaire.sh`, organised into sections.
 
-## Architecture
-Two layers with one-way dependency: `ui` imports `engine`, never the reverse.
-
+## File layout
 ```
-solitaire/
-  engine/            # pure logic, no I/O
-    cards.py         # Card, Suit, Rank, Deck
-    state.py         # GameState (immutable snapshot)
-    moves.py         # Move types, validation, apply
-    game.py          # Game: current state, undo/redo stacks, win check, hint
-  ui/
-    app.py           # Textual App, key bindings, screens
-    widgets.py       # PileWidget, CardRender, StatusBar
-    screens.py       # HelpScreen, WinScreen, TooSmallScreen
-    theme.py         # colour and ASCII glyph sets
-  __main__.py        # CLI entry (--seed, --draw 1|3, --ascii)
-tests/
+solitaire.sh          # game, renderer, input, --test
+SPEC.md               # spec snippet for coding agents
+docs/AGENT_PROMPT.md  # coding-agent prompt from the plan
+.github/workflows/ci.yml  # shellcheck + --test
 ```
 
-## Engine
+## Zero-fork rules
+- Functions return values through global variables or `printf -v`/`local -n` namerefs, never through `$(...)`.
+- String repetition, padding, and joins use parameter expansion and `printf -v`.
+- Terminal size without `stty`/`tput`: move the cursor far right and down (`\e[999;999H`), send `\e[6n`, and parse the `\e[<rows>;<cols>R` reply with `read -rsd R` and `${var#*[}`. Run on startup and on `SIGWINCH` (trap sets a flag, main loop re-queries). Fallback to `$LINES`/`$COLUMNS` with `shopt -s checkwinsize` if the reply times out. This is an assumption to confirm, since `checkwinsize` alone only updates after an external command runs.
 
-### Data model
-- `Card(rank: int 1..13, suit: Suit, face_up: bool)`, frozen dataclass. Colour derived from suit.
-- `GameState`: frozen dataclass with `stock: tuple[Card]`, `waste: tuple[Card]`, `foundations: tuple[tuple[Card]]` (4, indexed by suit), `tableau: tuple[tuple[Card]]` (7), `draw_count`, `moves`.
-- Immutable snapshots make undo trivial: `Game` keeps `history: list[GameState]` and `future: list[GameState]`.
+## Data model (Bash arrays)
+| Name | Type | Content |
+|---|---|---|
+| `deck` | indexed | 52 ints, shuffled |
+| `stock`, `waste`, `reserve` | indexed | card ids, top = last element |
+| `tab0..tabN` | indexed via namerefs | card ids per column |
+| `found[0..3]` | indexed | count per suit pile; `found_base` = base rank |
+| `faceup_from[col]` | indexed | index of first face-up card per column (Klondike) |
+| `mode`, `draw_n`, `seed`, `moves` | scalars | game settings |
 
-### Moves
-Each move is a frozen dataclass:
-- `Draw()` (includes recycle when stock is empty)
-- `WasteToTableau(pile)`, `WasteToFoundation()`
-- `TableauToTableau(src, count, dst)`
-- `TableauToFoundation(src)`, `FoundationToTableau(suit, dst)`
+Card helpers set globals: `card_suit=$((id / 13))`, `card_rank=$((id % 13))`, `card_red=$(( suit == 1 || suit == 2 ))`.
 
-`moves.legal(state, move) -> bool` and `moves.apply(state, move) -> GameState`. `apply` raises `IllegalMove` if not legal. It flips the exposed tableau card after any move from a tableau pile.
-`moves.all_legal(state) -> Iterator[Move]` enumerates moves; used by hint and by tests.
+## Modules (functions)
 
-### Game
-`Game.new(seed, draw_count)`, `.do(move)`, `.undo()`, `.redo()`, `.is_won()`, `.hint()`. A new `do` clears `future`.
-Shuffle uses `random.Random(seed)` so deals are reproducible.
+### Deck and shuffle
+`make_deck`, `shuffle` (Fisher-Yates, `RANDOM=$seed` first). The seed is stored and shown in the status line. Note: `RANDOM` output is deterministic for a given seed within a Bash version; `--test` compares two runs in the same shell, not across versions.
 
-### Hint
-First match in priority order: tableau/waste to foundation, move that reveals a face-down card, waste to tableau, draw. Returns `None` if no legal move other than endless recycling.
+### Deal
+- `deal_canfield`: reserve 13, tableau 4 (one each), 1 card to foundation (sets `found_base`), stock 34.
+- `deal_klondike`: columns of 1..7, 24 to stock.
 
-## UI
+### Rules
+- `can_tab_place card target_top`: opposite colour and `rank == (target_rank - 1 + 13) % 13` (Canfield wraps; Klondike uses no wrap and King-only empty).
+- `can_found_place card suit`: `(rank - found_base + 13) % 13 == found[suit]`, with suit-pile mapping fixed on first placement in Canfield. Klondike uses `found_base=0`.
+- `autofill_columns` (Canfield): after every move, empty columns pull from reserve, if it is non-empty.
+- `draw_stock`: moves `draw_n` cards (3 Canfield, 1 or 3 Klondike) to waste; recycles waste when stock is empty.
+- `do_move src dst` dispatches on key pair, validates, mutates, increments `moves`, returns non-zero on illegal.
 
-### Layout
-Textual grid: top row = stock, waste, spacer, 4 foundations; below = 7 tableau columns. Status bar shows moves, time, draw mode. Each card is 7x5 cells (3x1 in compact mode); face-down cards in a tableau stack show one row.
+### Undo ring buffer
+- `serialize_state` writes all arrays and scalars into one string with `printf -v`, using fixed separators.
+- `push_undo` stores at `undo_buf[head]`, `head=(head+1)%MAX_UNDO`, `count` capped at 32.
+- `pop_undo`: `head=(head-1+MAX_UNDO)%MAX_UNDO`, `count--`, then `restore_state` splits the string with `read -ra` on a here-string (no fork).
 
-### Interaction
-A small selection state machine in `app.py`:
-`Idle -> SourceSelected(pile, index) -> (destination chosen -> apply move -> Idle | Esc -> Idle)`.
-- Keyboard: arrows or `h/j/k/l` move the cursor; `Enter`/`Space` select/drop; `d` draw; `f` auto-foundation; `u`/`r` undo/redo; `n` new game; `?` help; `q` quit.
-- Mouse: click selects, second click drops. Double-click auto-moves to a foundation.
-- The UI converts a (source, destination) pair into an engine `Move`, calls `Game.do`, and catches `IllegalMove` to show a status message.
+### Renderer
+- `render` builds `frame` using `printf -v frame '%s...' "$frame" ...`, starting with `\e[1;1H`. Layout rows: top row (stock, waste, foundations, reserve top in Canfield), then tableau columns drawn row by row.
+- `render_card id` appends `\e[38;5;<196|255>m<rank><suit>\e[0m`, with `10` using a 3-wide field. Face-down cards render as `░░`.
+- One `printf '%s' "$frame"` per turn.
+- Lines are cleared with `\e[K` to avoid leftovers without `\e[2J`.
 
-### Rendering
-`CardRender` produces Rich text from a `Card` and a `Theme`. Two themes: colour (red/black on white) and ASCII (`H`, `D`, `S`, `C`). The UI re-renders from `GameState` after each action; there is no UI-side game state besides cursor and selection.
+### Input
+`read -rsn2 keys` in the main loop. First key = source, second = destination. Single-key commands (`u` undo, `n` new, `q` quit, `d` draw, `?` help) are recognised when the second key is empty or via `read -rsn1` first, then a second read if the first key is a source key.
 
-### Timer
-A Textual interval updates elapsed seconds once per second. It starts on the first move and stops on win.
+Key map (proposed, confirm):
+- Sources/destinations: `r` reserve, `w` waste, `s` stock, `f` foundation, `1`-`7` columns (`1`-`4` in Canfield).
+- `s` alone = draw.
 
-## Error handling
-- Illegal moves: status message, state unchanged.
-- Terminal under 80x24: `TooSmallScreen` until resized.
-- Invalid CLI args: argparse error, exit code 2.
+### Safety
+- `trap 'printf "\e[?25h\e[0m\n"' EXIT`; `trap 'resized=1' WINCH`.
+- Startup: check `BASH_VERSINFO[0] >= 5`, hide cursor, `\e[2J` once.
+- Too-small guard: need at least `cols >= 7 * 6` (Klondike) and enough rows for the longest column.
 
-## Testing
-- Engine: pytest unit tests per rule (R2), property tests (hypothesis) that any sequence of legal moves preserves 52 unique cards and that undo restores the prior state.
-- Seeded deals: golden test for a known seed.
-- UI: Textual `Pilot` tests for key flows (select/move, undo, new game, win screen via a prebuilt near-won state).
-- Coverage gate: 90% on `engine/`.
+## `--test` mode
+Functions named `test_*` run by a small harness (counters, `assert_eq`). Cases: deck is 52 unique ints; suit/rank decode; same seed gives same deal; Canfield deal sizes 13/4/1/34; Klondike sizes 28/24; wrap maths `(rank - base + 13) % 13`; tableau rules; autofill; undo restores state; ring buffer wraps past 32; script text contains no forbidden commands (reads itself via `mapfile`).
+
+## Build order for the agent
+Follows the plan's six steps: deck, shuffle, deal, render, input and undo, handoff. Each step lands with its own tests in `--test`.
 
 ## Decisions
 | Decision | Choice | Why |
 |---|---|---|
-| UI library | Textual | Built-in mouse, key bindings, widgets, test pilot |
-| State | Immutable snapshots | Undo/redo without inverse-move logic |
-| Engine/UI split | Strict | Rules testable without a terminal |
+| Size detection | `\e[6n` reply parsed with `read` | Pure Bash, works without external commands |
+| Undo storage | Serialized strings in ring buffer | Simple, bounded to 32 snapshots |
+| Return values | Globals / namerefs | `$()` forks are forbidden |

@@ -1,49 +1,49 @@
-# Tasks: Solitaire TUI
+# Tasks: Pure-Bash Ghostty Solitaire
 
-Order matters: engine first, then UI. Each task lists the requirements it covers.
+Requirement IDs refer to `requirements.md`. Every task ends with its tests in `--test` and a clean `shellcheck -s bash solitaire.sh`.
 
-- [ ] 1. Project setup (R6.2)
-  - [ ] 1.1 `pyproject.toml` with Python 3.11+, `textual`, dev deps `pytest`, `pytest-cov`, `hypothesis`
-  - [ ] 1.2 Package skeleton per design, `__main__.py` stub, `.gitignore`
-  - [ ] 1.3 CI workflow running pytest with the coverage gate
-- [ ] 2. Cards and deck (R1.1, R1.3)
-  - [ ] 2.1 `Card`, `Suit`, colour helper
-  - [ ] 2.2 Seeded `Deck` shuffle; test for 52 unique cards and seed reproducibility
-- [ ] 3. Game state and deal (R1.1)
-  - [ ] 3.1 `GameState` dataclass
-  - [ ] 3.2 `deal(seed, draw_count)`; tests for pile sizes and face-up tops
-- [ ] 4. Move rules (R2)
-  - [ ] 4.1 Draw and recycle (draw-1 and draw-3)
-  - [ ] 4.2 Tableau rules: alternating colour, descending rank, King on empty, run moves
-  - [ ] 4.3 Foundation rules, including foundation to tableau
-  - [ ] 4.4 Auto-flip exposed card
-  - [ ] 4.5 `IllegalMove` handling and `all_legal` enumeration
-  - [ ] 4.6 Unit tests for every rule and edge case
-- [ ] 5. Game controller (R4.1, R4.3, R4.4)
-  - [ ] 5.1 `Game` with `do`, `undo`, `redo`, move counter
-  - [ ] 5.2 `is_won`
-  - [ ] 5.3 `hint` with priority order
-  - [ ] 5.4 Property tests: card conservation, undo restores state
-- [ ] 6. Checkpoint: engine tests green, coverage at least 90%
-- [ ] 7. Rendering (R5)
-  - [ ] 7.1 `Theme` (colour, ASCII) and `CardRender`
-  - [ ] 7.2 `PileWidget` for stock, waste, foundation, tableau
-  - [ ] 7.3 Status bar and `TooSmallScreen` (80x24 check)
-- [ ] 8. App and input (R2, R3, R4)
-  - [ ] 8.1 Textual app, layout grid, bind engine state to widgets
-  - [ ] 8.2 Keyboard cursor and select/drop state machine
-  - [ ] 8.3 Mouse select, click-to-move, double-click to foundation
-  - [ ] 8.4 Draw, auto-foundation, undo/redo, new game bindings
-  - [ ] 8.5 Illegal-move status messages
-  - [ ] 8.6 Help overlay
-  - [ ] 8.7 Timer and move counter
-  - [ ] 8.8 Win screen (new game / quit)
-- [ ] 9. CLI (R1.3, R6.2)
-  - [ ] 9.1 `--seed`, `--draw`, `--ascii` flags via argparse
-- [ ] 10. UI tests with Textual `Pilot` (R3, R4)
-  - [ ] 10.1 Select and move a card; illegal move message
-  - [ ] 10.2 Undo/redo, new game
-  - [ ] 10.3 Win screen from a near-won state
-- [ ] 11. Docs and release (R6.2)
-  - [ ] 11.1 README: install, run, key bindings, screenshots
-  - [ ] 11.2 Final checkpoint: full test run, manual play-through on a real terminal
+- [ ] 1. Scaffold (C1, C2, R6, R8)
+  - [ ] 1.1 `solitaire.sh` with shebang, Bash 5 version check, option parsing (`--seed`, `--mode`, `--draw`, `--test`)
+  - [ ] 1.2 EXIT trap and WINCH trap
+  - [ ] 1.3 `--test` harness (`assert_eq`, counters, exit code)
+  - [ ] 1.4 `SPEC.md` and `docs/AGENT_PROMPT.md` from the plan
+  - [ ] 1.5 CI: shellcheck and `./solitaire.sh --test`
+- [ ] 2. Integer deck (R1.1)
+  - [ ] 2.1 `make_deck`, suit/rank/colour helpers
+  - [ ] 2.2 Tests: 52 unique ids, decode correctness
+- [ ] 3. Seeded shuffle (R1.2, R1.3)
+  - [ ] 3.1 Fisher-Yates with `RANDOM=$seed`
+  - [ ] 3.2 Default seed generation and display
+  - [ ] 3.3 Tests: same seed gives same deck, different seeds differ
+- [ ] 4. Deal (R2.1, R3.1)
+  - [ ] 4.1 `deal_canfield` (13/4/1/34)
+  - [ ] 4.2 `deal_klondike` (28/24), face-up tracking
+  - [ ] 4.3 Tests for pile sizes and card conservation
+- [ ] 5. Checkpoint: deck, shuffle, and deal tests pass
+- [ ] 6. Rules (R2, R3)
+  - [ ] 6.1 Colour and rank checks, wrap helper `(rank - base + 13) % 13`
+  - [ ] 6.2 Foundation placement (Canfield base, Klondike Ace)
+  - [ ] 6.3 Tableau placement and King-only empty column (Klondike)
+  - [ ] 6.4 Reserve auto-fill (Canfield)
+  - [ ] 6.5 Stock draw and recycle (3-draw, 1/3-draw)
+  - [ ] 6.6 `do_move` dispatcher with illegal-move result
+  - [ ] 6.7 Win detection (R5.4)
+  - [ ] 6.8 Rule tests including wrap edge cases (K to A)
+- [ ] 7. Renderer (R4)
+  - [ ] 7.1 Terminal size query via `\e[6n` and size guard
+  - [ ] 7.2 `render_card` with 256-colour suits and face-down glyph
+  - [ ] 7.3 Frame buffer via `printf -v`, single flush, `\e[1;1H`, `\e[K`
+  - [ ] 7.4 Layouts for both modes, status line (seed, moves, mode, message)
+  - [ ] 7.5 Manual check in Ghostty for contrast and flicker
+- [ ] 8. Input and undo (R5)
+  - [ ] 8.1 Key map and `read -rsn2` loop
+  - [ ] 8.2 Ring buffer: `serialize_state`, `push_undo`, `pop_undo`, `restore_state`
+  - [ ] 8.3 Illegal-move messages, new game, quit
+  - [ ] 8.4 Tests: undo restores state, buffer wraps past 32
+- [ ] 9. Zero-fork enforcement (C2, R7.3)
+  - [ ] 9.1 Self-scan test for forbidden commands and `$(`
+  - [ ] 9.2 Fix any violations found
+- [ ] 10. Checkpoint: `--test`, shellcheck, and a `--seed` dry-run all pass
+- [ ] 11. Docs (R8)
+  - [ ] 11.1 README: requirements, usage, key map, modes
+  - [ ] 11.2 Final manual play-through of both modes in Ghostty

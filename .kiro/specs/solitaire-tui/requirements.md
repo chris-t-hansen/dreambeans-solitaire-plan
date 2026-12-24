@@ -1,46 +1,61 @@
-# Requirements: Solitaire TUI
+# Requirements: Pure-Bash Ghostty Solitaire
 
-> **Status: assumed.** The Dreambeans plan was not accessible (HTTP 403). These requirements are inferred from the repo name and README ("TUI Solitaire Plan"). Replace or edit them, then regenerate `design.md` and `tasks.md` if they differ.
+Source: Dreambeans plan "Pure-Bash Ghostty Solitaire Implementation Guide" (pasted by the user).
 
-## Assumptions
-- Variant: Klondike, draw-1 (draw-3 as a setting).
-- Language/stack: Python 3.11+, Textual for the UI, pytest for tests.
-- Single player, runs locally in a terminal. No network, accounts, or persistence beyond optional stats.
+## Constraints (apply to every requirement)
+- C1. Single script `solitaire.sh`, `#!/usr/bin/env bash`, Bash 5+ only. Checked at startup via `BASH_VERSINFO`.
+- C2. No external binaries (`awk`, `sed`, `stty`, `tput`, etc.) and no `$(...)` subshells in game, render, or shuffle code. Use arrays, `(( ))`, `printf`, `printf -v`, `read`. Development tools (`shellcheck`) are exempt.
+- C3. Target terminal is Ghostty with 256-colour ANSI and UTF-8.
+- C4. Input latency under 1 ms per keypress in the render path (no forks).
 
 ## Requirements
 
-### R1. Deal and layout
-**As a player, I want a standard Klondike deal so that I can start playing immediately.**
-- 1.1 A 52-card deck is shuffled and dealt into 7 tableau piles (pile *i* has *i* cards, top card face up), with the remaining 24 cards in the stock.
-- 1.2 The screen shows stock, waste, 4 foundations, and 7 tableau piles.
-- 1.3 A new game can be started at any time, optionally with a seed for reproducible deals.
+### R1. Deck and shuffle
+- 1.1 The deck is integers `0..51`. `suit = id / 13`, `rank = id % 13` (0 = Ace, 12 = King).
+- 1.2 Shuffle is Fisher-Yates from index 51 down to 1, swapping with `RANDOM % (i + 1)`, after `RANDOM=$seed`.
+- 1.3 `--seed N` reproduces the exact deal. When no seed is given, one is chosen and displayed so the deal can be replayed.
 
-### R2. Moves
-- 2.1 Stock click/key draws 1 card to waste (or 3 if draw-3 is set). When the stock is empty, the same action recycles the waste.
-- 2.2 Tableau accepts a card or face-up run if it is one rank lower and the opposite colour of the target top card. Empty tableau piles accept only a King (or a run starting with a King).
-- 2.3 Foundations accept cards of one suit in ascending order starting with Ace.
-- 2.4 Illegal moves are rejected with a visible message and leave the state unchanged.
-- 2.5 After a tableau move, a newly exposed face-down card is turned face up.
-- 2.6 Auto-move: a key moves the selected card to a foundation if legal.
+### R2. Canfield mode
+- 2.1 Deal: 13 cards to reserve, 4 to tableau (one per column), 1 to the foundation as base rank, 34 to stock.
+- 2.2 Foundations build upward in suit from the base rank, wrapping King to Ace: next rank is valid when `(rank - base + 13) % 13` equals the foundation's current count.
+- 2.3 Tableau builds downward, alternating colour (red `♥ ♦`, black `♠ ♣`), also wrapping Ace over King.
+- 2.4 An empty tableau column auto-fills from the reserve. The player chooses a card only after the reserve is empty.
+- 2.5 Stock draws 3 cards to waste. Recycling the waste is allowed when the stock is empty.
 
-### R3. Input
-- 3.1 Fully playable by keyboard (select source, select destination).
-- 3.2 Mouse click selection and click-to-move are supported where the terminal supports mouse events.
-- 3.3 A key help overlay lists all bindings.
+### R3. Klondike mode
+- 3.1 Deal: 7 tableau columns (28 cards, top card face up), 24 to stock.
+- 3.2 Foundations start at Ace. Draw is 1 or 3 (option `--draw 1|3`, default 1).
+- 3.3 Only a King or a King-led sequence may be moved to an empty column.
+- 3.4 Tableau builds descending, alternating colour. Exposed face-down cards flip face up.
 
-### R4. Game state
-- 4.1 Unlimited undo (and redo) of moves.
-- 4.2 Move counter and elapsed timer are shown.
-- 4.3 Win is detected when all four foundations are complete, with a win screen offering new game or quit.
-- 4.4 A hint key highlights one legal move, if any exists.
+### R4. Rendering
+- 4.1 Suit glyphs `♠ ♥ ♦ ♣`. Red is colour 196 (hearts, diamonds). White is colour 255 (spades, clubs).
+- 4.2 Each frame is built in a string with `printf -v`, starts with `\e[1;1H`, and is flushed once per turn. `\e[2J` is used only at setup.
+- 4.3 Cursor is hidden during play (`\e[?25l`).
+- 4.4 Before drawing, the script checks terminal size and shows a "terminal too small" message instead of wrapping card rows.
 
-### R5. Rendering
-- 5.1 Cards render with rank and suit symbols; red and black are distinguishable. A no-colour/ASCII fallback is available.
-- 5.2 Layout adapts to terminal size and shows a message if the terminal is smaller than 80x24.
+### R5. Input and undo
+- 5.1 Moves are two keys read with `read -rsn2` (source, destination), for example `r1` = reserve to column 1. Keys for stock, waste, foundation, undo, new game, and quit are defined in the key map.
+- 5.2 Each successful move pushes serialized state onto a ring buffer of `MAX_UNDO=32` using `head = (head + 1) % MAX_UNDO`. Undo pops the most recent entry.
+- 5.3 Illegal moves show a one-line message and change nothing.
+- 5.4 A win is detected when all foundations are full.
 
-### R6. Quality
-- 6.1 Game rules are pure logic with no UI imports and have unit-test coverage of at least 90%.
-- 6.2 The app starts with `python -m solitaire` and installs via `pip install .`.
+### R6. Terminal safety
+- 6.1 `trap 'printf "\e[?25h\e[0m\n"' EXIT` restores the cursor and colours on any exit, including Ctrl-C.
+
+### R7. Verification
+- 7.1 `./solitaire.sh --test` runs built-in tests, including that a given `--seed` yields an identical deal on repeated runs and 52 unique cards.
+- 7.2 `shellcheck -s bash solitaire.sh` passes with no findings.
+- 7.3 A static check in `--test` or CI confirms no forbidden external commands or `$(` appear in the script's loop bodies.
+
+### R8. Agent handoff
+- 8.1 `SPEC.md` at the repo root contains the spec snippet from the plan.
+- 8.2 The coding-agent prompt from the plan is stored in `docs/AGENT_PROMPT.md`.
 
 ## Out of scope
-Other variants (Spider, FreeCell), online play, leaderboards, animations, sound.
+Other variants, mouse input, persistence, non-Ghostty terminals (may work, not targeted), animation.
+
+## Open questions
+1. Is the default mode Klondike or Canfield? Assumed: `--mode canfield|klondike`, default Canfield (listed first).
+2. Foundation count and tableau wrap rules for Canfield are standard Canfield; confirm.
+3. Terminal size detection without external commands: see design.
