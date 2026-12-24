@@ -1,0 +1,49 @@
+# Tasks: Solitaire TUI
+
+Order matters: engine first, then UI. Each task lists the requirements it covers.
+
+- [ ] 1. Project setup (R6.2)
+  - [ ] 1.1 `pyproject.toml` with Python 3.11+, `textual`, dev deps `pytest`, `pytest-cov`, `hypothesis`
+  - [ ] 1.2 Package skeleton per design, `__main__.py` stub, `.gitignore`
+  - [ ] 1.3 CI workflow running pytest with the coverage gate
+- [ ] 2. Cards and deck (R1.1, R1.3)
+  - [ ] 2.1 `Card`, `Suit`, colour helper
+  - [ ] 2.2 Seeded `Deck` shuffle; test for 52 unique cards and seed reproducibility
+- [ ] 3. Game state and deal (R1.1)
+  - [ ] 3.1 `GameState` dataclass
+  - [ ] 3.2 `deal(seed, draw_count)`; tests for pile sizes and face-up tops
+- [ ] 4. Move rules (R2)
+  - [ ] 4.1 Draw and recycle (draw-1 and draw-3)
+  - [ ] 4.2 Tableau rules: alternating colour, descending rank, King on empty, run moves
+  - [ ] 4.3 Foundation rules, including foundation to tableau
+  - [ ] 4.4 Auto-flip exposed card
+  - [ ] 4.5 `IllegalMove` handling and `all_legal` enumeration
+  - [ ] 4.6 Unit tests for every rule and edge case
+- [ ] 5. Game controller (R4.1, R4.3, R4.4)
+  - [ ] 5.1 `Game` with `do`, `undo`, `redo`, move counter
+  - [ ] 5.2 `is_won`
+  - [ ] 5.3 `hint` with priority order
+  - [ ] 5.4 Property tests: card conservation, undo restores state
+- [ ] 6. Checkpoint: engine tests green, coverage at least 90%
+- [ ] 7. Rendering (R5)
+  - [ ] 7.1 `Theme` (colour, ASCII) and `CardRender`
+  - [ ] 7.2 `PileWidget` for stock, waste, foundation, tableau
+  - [ ] 7.3 Status bar and `TooSmallScreen` (80x24 check)
+- [ ] 8. App and input (R2, R3, R4)
+  - [ ] 8.1 Textual app, layout grid, bind engine state to widgets
+  - [ ] 8.2 Keyboard cursor and select/drop state machine
+  - [ ] 8.3 Mouse select, click-to-move, double-click to foundation
+  - [ ] 8.4 Draw, auto-foundation, undo/redo, new game bindings
+  - [ ] 8.5 Illegal-move status messages
+  - [ ] 8.6 Help overlay
+  - [ ] 8.7 Timer and move counter
+  - [ ] 8.8 Win screen (new game / quit)
+- [ ] 9. CLI (R1.3, R6.2)
+  - [ ] 9.1 `--seed`, `--draw`, `--ascii` flags via argparse
+- [ ] 10. UI tests with Textual `Pilot` (R3, R4)
+  - [ ] 10.1 Select and move a card; illegal move message
+  - [ ] 10.2 Undo/redo, new game
+  - [ ] 10.3 Win screen from a near-won state
+- [ ] 11. Docs and release (R6.2)
+  - [ ] 11.1 README: install, run, key bindings, screenshots
+  - [ ] 11.2 Final checkpoint: full test run, manual play-through on a real terminal
